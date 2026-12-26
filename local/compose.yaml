@@ -1,0 +1,56 @@
+name: ba-rehearsal
+x-app: &app
+  image: ghcr.io/katayama8000/backlog-actions@sha256:657731e0e3621f9bd9726c95fd48fd5ac74437260f0554127cf7592e8115c947
+services:
+  seed:
+    <<: *app
+    profiles: [setup]
+    network_mode: none
+    volumes: [receiver_keys:/receiver, worker_keys:/worker, ssh:/ssh]
+  server:
+    <<: *app
+    command: ["serve", "${REPO:?Set REPO}", "${BRANCH:-main}"]
+    networks: [backend]
+    environment:
+      WEBHOOK_TOKEN_FILE: /credentials/webhook_token
+      WORKER_TOKEN_FILE: /credentials/worker_token
+    volumes:
+      - history:/data
+      - receiver_keys:/credentials:ro
+  dashboard:
+    <<: *app
+    command: ["dashboard"]
+    ports: ["127.0.0.1:18081:8081"]
+    volumes: [history:/data]
+  proxy:
+    image: caddy:2.8.4
+    ports: ["127.0.0.1:18080:8080"]
+    networks: [backend, transport]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ca:/data
+  worker:
+    <<: *app
+    command: ["worker", "https://proxy:8443"]
+    networks: [transport]
+    group_add: ["${DOCKER_GID:?Set DOCKER_GID}"]
+    environment:
+      WORKER_TOKEN_FILE: /credentials/worker_token
+      SSL_CERT_FILE: /credentials/root.crt
+      JOB_NETWORK: none
+      JOB_ACTIONS: none
+      GIT_SSH_COMMAND: ssh -o UpdateHostKeys=no -o StrictHostKeyChecking=yes -o BatchMode=yes
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - worker_keys:/credentials:ro
+      - ssh:/home/runner/.ssh:ro
+networks:
+  backend:
+    internal: true
+  transport:
+volumes:
+  history:
+  receiver_keys:
+  worker_keys:
+  ssh:
+  ca:

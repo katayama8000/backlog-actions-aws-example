@@ -1,0 +1,31 @@
+{
+    auto_https disable_redirects
+    log {
+        exclude http.log.error
+    }
+}
+http://:8080 {
+    @push {
+        method POST
+        path /webhook/*
+    }
+    handle @push {
+        reverse_proxy server:8080
+    }
+    handle {
+        respond 404
+    }
+}
+https://proxy:8443 {
+    tls internal
+    @api {
+        method POST
+        path /worker/*
+    }
+    handle @api {
+        reverse_proxy server:8080
+    }
+    handle {
+        respond 404
+    }
+}
