@@ -1,25 +1,35 @@
-# Run Backlog Actions on AWS
+# Backlog Actions on AWS
 
-**[日本語ガイド · Backlog Git に push して AWS 上で自動テストする](aws/GUIDE.ja.md)**
+Push to **Backlog Git**, run a test on a dedicated worker, and find the same commit on the dashboard. This example checks a page's title and heading. It never publishes the page.
 
-Host [Backlog Actions](https://github.com/katayama8000/backlog-actions) in your AWS account. Developers push to Backlog Git, a dedicated worker tests the commit, and the dashboard shows the result. This independent technology preview is for trusted test repositories only.
+[Backlog Actions](https://github.com/katayama8000/backlog-actions) is an unofficial technology preview. Use a trusted test repository and an isolated environment.
+
+## Choose a setup
+
+| Goal | Where it runs | Guide |
+| --- | --- | --- |
+| Try a real Backlog push without AWS | Docker Compose on one machine | [ローカルで試す](local/GUIDE.ja.md) |
+| Host CI in your AWS account | Two EC2 instances in an existing VPC | [AWS に導入する](aws/GUIDE.ja.md) |
+| Check the infrastructure template only | Floci on your machine | [CloudFormation を確認する](local/GUIDE.ja.md#floci) |
+
+**Verified locally** with a real Backlog Git webhook and a Docker worker. The [AWS template](aws/stack.yaml) creates billable resources. The full AWS setup still needs a live pilot.
+
+## What happens after a push?
 
 ```mermaid
-flowchart LR
-  D["Developer"] -->|push main| Git["Backlog Git"]
-  Git -->|HTTPS webhook| A["EC2 · Receiver and dashboard"]
-  A <--> DB[("SQLite on EBS")]
-  W["EC2 · Dedicated worker"] -->|private HTTPS · claim and report| A
-  W -->|SSH checkout| Git
-  W -->|act| J["Offline Docker job · node test.js"]
-  Admin["Administrator"] -->|SSH tunnel| A
+flowchart TB
+  Dev["Developer"] -->|git push| Git["Backlog Git"]
+  Git -->|HTTPS webhook| Server["Server · queue"]
+  Worker["Worker"] -->|Claim job and report result| Server
+  Worker -->|SSH checkout| Git
+  Worker -->|Run in Docker| Job["node test.js"]
+  Server --> DB[("SQLite")]
+  Dashboard["Dashboard"] -->|Read results| DB
 ```
 
-The [CloudFormation template](aws/stack.yaml) creates two billable EC2 hosts, encrypted disks, security groups and an Elastic IP in an existing VPC. Follow the [setup guide](aws/GUIDE.ja.md) to install the release, configure HTTPS and connect Backlog. This topology has been checked locally and still needs an AWS pilot.
+## Try the test on your computer
 
-## Try the sample
-
-Clone this example on your workstation.
+With Git and Node.js installed, run the following commands. This checks the page without starting any services.
 
 ```sh
 git clone https://github.com/katayama8000/backlog-actions-aws-example.git
@@ -27,14 +37,16 @@ cd backlog-actions-aws-example
 node test.js
 ```
 
-Copy these three files into the same paths on a trusted Backlog Git test branch configured as `main`.
+Expected output: `Site checks passed`
 
-- [Workflow](.backlog/workflows/ci.yml)
-- [Node test](test.js)
-- [Page under test](index.html)
+## Connect a test repository
 
-Push a commit and match its SHA with **Site checks passed** on the dashboard. The push runs tests only.
+After setting up the server and worker, copy these files into your Backlog Git repository, keeping the paths intact.
 
-## Local rehearsal
+| File | Purpose |
+| --- | --- |
+| [`.backlog/workflows/ci.yml`](.backlog/workflows/ci.yml) | Runs the test on push |
+| [`test.js`](test.js) | Checks for a non-empty title and heading |
+| [`index.html`](index.html) | Provides the page under test |
 
-[Try the local setup (Japanese)](local/GUIDE.ja.md) to check the CloudFormation template in Floci and run the CI services separately in Docker Compose. Neither step provisions real AWS resources.
+Follow the [first push walkthrough](FIRST_PUSH.ja.md) to verify a passing run, a deliberate failure and a successful fix.

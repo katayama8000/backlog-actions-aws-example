@@ -1,8 +1,19 @@
 # Backlog Git に push して AWS 上でテストを動かす
 
-開発者が行うのは、普段どおりの git push です。Backlog が通知を送り、社内の管理者が AWS に設置した Backlog Actions がテストします。合格するとダッシュボードのログに **Site checks passed** と表示されます。この例で実行するのは HTML のタイトルと見出しのテストです。
+[概要](../README.md) ／ [ローカル版](../local/GUIDE.ja.md) ／ [初回 push](../FIRST_PUSH.ja.md)
 
-個人開発の非公式プレビューです。ヌーラボの提供・サポート対象外です。信頼できるメンバーだけが変更できる検証用リポジトリでお試しください。AWS 実機での通し検証は未実施です。
+開発者が Backlog Git に push すると、AWS 上の Worker が HTML のタイトルと見出しをテストします。ダッシュボードで対象コミットの合否を確認できます。
+
+> [!WARNING]
+> AWS の利用料金が発生します。実 AWS での通し検証は未実施です。ヌーラボの公式サポート対象外の技術プレビューです。信頼できるメンバーだけが変更できる検証用リポジトリを使ってください。
+
+| 担当 | 作業場所 | 作業内容 |
+| --- | --- | --- |
+| 管理者 | AWS コンソール・DNS | ① EC2 を2台作成し、ホスト名を設定 |
+| 管理者 | 両方の EC2 | ② Docker と配布パッケージを準備 |
+| 管理者 | 受付サーバー | ③ トークンを発行し、HTTPS を設定 |
+| 管理者 | Worker | ④ Git の読み取りと受付への接続を設定 |
+| 管理者・開発者 | Backlog・手元の PC | ⑤ Webhook を登録し、[初回 push](../FIRST_PUSH.ja.md) を確認 |
 
 ## 全体図
 
@@ -40,7 +51,15 @@ flowchart TB
 
 **料金が発生します。** t3.medium 2台、暗号化 gp3 各30 GiB、パブリック IPv4 2個（受付側は Elastic IP）、通信等が対象です。スタックはマシンとセキュリティグループを用意します。アプリと DNS は次の手順で設定します。冗長化や自動バックアップは含みません。
 
-出力の ServerPublicIP に、所有するホスト名の A レコードを直接向けます。以下の ci.example.com はすべてその名前に、10.0.0.5 は ServerPrivateIP に置き換えます。プロキシや AAAA レコードは使いません。SSH は管理者 IP から両ホストの ubuntu ユーザーに接続します。
+### スタック作成後に控える値
+
+| 出力 | 使い道 |
+| --- | --- |
+| `ServerPublicIP` | 受付用ホスト名の A レコード、管理者の SSH 接続 |
+| `ServerPrivateIP` | 以下の `10.0.0.5` をこの値に置換 |
+| `WorkerPublicIP` | Worker への管理者の SSH 接続 |
+
+以下の `ci.example.com` は所有するホスト名に置き換えます。A レコードは受付の公開 IP に直接向け、プロキシや AAAA レコードは使いません。SSH は管理者 IP から両ホストの `ubuntu` ユーザーに接続します。
 
 ## 2. 両方の EC2 で共通の準備
 
@@ -57,6 +76,8 @@ cd aws/backlog-actions-compose
 
 ## 3. 受付サーバーだけで実行
 
+### 2種類のトークンを作る
+
 ~~~sh
 make server-init
 sudo install -d -m 0700 /etc/backlog-actions
@@ -70,7 +91,16 @@ sudo bash -euC -c '
   done'
 ~~~
 
-deploy/compose/server.env の BACKLOG_SSH_URL を Backlog の対象リポジトリからコピーした SSH URL に、BACKLOG_BRANCH を main にします。次に HTTPS を設定します。Caddy は公開 DNS と TCP 443 を使って証明書を取得します。
+### 対象リポジトリと HTTPS を設定する
+
+`deploy/compose/server.env` の2項目を編集します。
+
+| 変数 | 設定値 |
+| --- | --- |
+| `BACKLOG_SSH_URL` | Backlog の対象リポジトリからコピーした SSH URL |
+| `BACKLOG_BRANCH` | `main` |
+
+Caddy は公開 DNS と TCP 443 を使って証明書を取得します。
 
 ~~~sh
 sudo make server-up
@@ -86,7 +116,20 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://ci.example.com/worker/claim
 
 ## 4. Worker だけで実行
 
-受付サーバーの /etc/backlog-actions/worker_token **だけ**を安全な経路で同じパスに転送し、所有者 UID 10001、モード 0400 にします。/etc/backlog-actions/ssh に対象リポジトリを読み取れる専用の id_ed25519 と、別経路でホスト鍵を照合した known_hosts を配置します。ディレクトリと中のファイルは UID 10001 所有、ディレクトリは 0700、秘密鍵は 0600 にします。
+### Worker に配置するファイル
+
+受付サーバーから安全な経路で転送するのは **worker_token だけ** です。Webhook のトークンは受付側に残します。
+
+| パス | 内容 | 権限 |
+| --- | --- | --- |
+| `/etc/backlog-actions/worker_token` | 受付と共通の Worker 用トークン | `0400` |
+| `/etc/backlog-actions/ssh/` | SSH 設定ディレクトリ | `0700` |
+| `ssh/id_ed25519` | 対象リポジトリの読み取り専用鍵 | `0600` |
+| `ssh/known_hosts` | 別経路で照合したホスト鍵 | `0600` |
+
+すべての所有者を UID 10001 にします。表の相対パスの起点は `/etc/backlog-actions/` です。
+
+### Worker を起動する
 
 ~~~sh
 make worker-init
@@ -123,18 +166,15 @@ Worker コンテナだけが同じホスト名をプライベート IP に解決
 ssh -N -L 127.0.0.1:8081:127.0.0.1:8081 ubuntu@ServerPublicIP
 ~~~
 
-4. 開発者はこのサンプルの [.backlog/workflows/ci.yml](../.backlog/workflows/ci.yml)、[test.js](../test.js)、[index.html](../index.html) の3ファイルを同じ配置で検証用リポジトリにコピーし、そのクローンで実行します。
+**[次へ → Backlog Git に push して結果を確認する](../FIRST_PUSH.ja.md)**
 
-~~~sh
-git add .backlog/workflows/ci.yml test.js index.html
-git commit -m "Run the first Backlog Actions test"
-git push origin main
-git rev-parse HEAD
-~~~
+### 結果が出ないとき
 
-5. 画面を更新し、同じ SHA の結果が passed になり、ログに Site checks passed があることを確認します。index.html の `<h1>...</h1>` の行を削除してコミット・push すると failed、戻して再度コミット・push すると passed になります。
-
-結果が出ない場合は通知先とブランチ、受付側の sudo make server-logs、Worker 側の worker logs を順に確認します。Webhook のテスト送信だけでは実コミットを検証できません。テストに成功してもサイトは公開されません。
+| 確認場所 | 確認すること |
+| --- | --- |
+| Backlog | Webhook の URL、Git プッシュ、対象ブランチ |
+| 受付サーバー | `sudo make server-logs` で通知の受信状況 |
+| Worker | 手順 4 と同じシェルで `worker logs` を実行し、接続や Git 取得のエラーを確認 |
 
 ## 終了する
 
