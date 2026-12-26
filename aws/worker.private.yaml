@@ -1,0 +1,4 @@
+services:
+  worker:
+    extra_hosts:
+      - "${CI_HOST:?Set CI_HOST}:${SERVER_PRIVATE_IP:?Set SERVER_PRIVATE_IP}"

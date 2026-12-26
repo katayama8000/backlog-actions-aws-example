@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Two-host Backlog Actions pilot in an existing public subnet. Install software after provisioning.
+Parameters:
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+  Subnet:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet in the selected VPC with a route to an internet gateway
+  UbuntuImage:
+    Type: AWS::EC2::Image::Id
+    Description: Official Canonical Ubuntu Server 24.04 LTS amd64 with an EBS root device /dev/sda1
+  AdminIP:
+    Type: String
+    Description: One administrator's public IPv4 address without a CIDR suffix
+    AllowedPattern: '[0-9]{1,3}(\.[0-9]{1,3}){3}'
+  AdminKey:
+    Type: AWS::EC2::KeyPair::KeyName
+Resources:
+  WorkerGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Administrator SSH only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Sub '${AdminIP}/32'}
+  ServerGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Webhook, worker API and restricted SSH
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Sub '${AdminIP}/32'}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: tcp, FromPort: 8443, ToPort: 8443, SourceSecurityGroupId: !GetAtt WorkerGroup.GroupId}
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-Server'}
+      InstanceType: t3.medium
+      ImageId: !Ref UbuntuImage
+      KeyName: !Ref AdminKey
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1}
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref Subnet
+          AssociatePublicIpAddress: true
+          GroupSet: [!GetAtt ServerGroup.GroupId]
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+  Worker:
+    Type: AWS::EC2::Instance
+    Properties:
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-Worker'}
+      InstanceType: t3.medium
+      ImageId: !Ref UbuntuImage
+      KeyName: !Ref AdminKey
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1}
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref Subnet
+          AssociatePublicIpAddress: true
+          GroupSet: [!GetAtt WorkerGroup.GroupId]
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Server
+Outputs:
+  ServerPublicIP:
+    Value: !Ref Address
+  ServerPrivateIP:
+    Value: !GetAtt Server.PrivateIp
+  WorkerPublicIP:
+    Value: !GetAtt Worker.PublicIp

@@ -1,0 +1,33 @@
+{
+    auto_https disable_redirects
+    log {
+        exclude http.log.error
+    }
+}
+
+https://{$CI_HOST}:443 {
+    @hook {
+        method POST
+        path /webhook/*
+    }
+    handle @hook {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        respond 404
+    }
+}
+
+https://{$CI_HOST}:8443 {
+    bind {$SERVER_PRIVATE_IP}
+    @worker {
+        method POST
+        path /worker/*
+    }
+    handle @worker {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        respond 404
+    }
+}
