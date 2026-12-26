@@ -34,3 +34,7 @@ Copy these three files into the same paths on a trusted Backlog Git test branch 
 - [Page under test](index.html)
 
 Push a commit and match its SHA with **Site checks passed** on the dashboard. The push runs tests only.
+
+## Local rehearsal
+
+[Try the local setup (Japanese)](local/GUIDE.ja.md) to check the CloudFormation template in Floci and run the CI services separately in Docker Compose. Neither step provisions real AWS resources.
