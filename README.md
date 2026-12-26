@@ -17,10 +17,20 @@ flowchart LR
 
 The [CloudFormation template](aws/stack.yaml) creates two billable EC2 hosts, encrypted disks, security groups and an Elastic IP in an existing VPC. Follow the [setup guide](aws/GUIDE.ja.md) to install the release, configure HTTPS and connect Backlog. This topology has been checked locally and still needs an AWS pilot.
 
+## Try the sample
+
+Clone this example on your workstation.
+
+```sh
+git clone https://github.com/katayama8000/backlog-actions-aws-example.git
+cd backlog-actions-aws-example
+node test.js
+```
+
 Copy these three files into the same paths on a trusted Backlog Git test branch configured as `main`.
 
 - [Workflow](.backlog/workflows/ci.yml)
 - [Node test](test.js)
 - [Page under test](index.html)
 
-Push a commit and match its SHA with **Site checks passed** on the dashboard. The push runs tests only. The [optional local Floci exercise](FLOCI.md) demonstrates a separate S3 upload and is independent of this AWS setup.
+Push a commit and match its SHA with **Site checks passed** on the dashboard. The push runs tests only.

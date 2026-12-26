@@ -1,6 +1,6 @@
 # Backlog Git に push して AWS 上でテストを動かす
 
-開発者が行うのは、普段どおりの git push です。Backlog が通知を送り、社内の管理者が AWS に設置した Backlog Actions がテストします。合格するとダッシュボードのログに **Site checks passed** と表示されます。Web サイトの公開や Floci の起動は不要です。
+開発者が行うのは、普段どおりの git push です。Backlog が通知を送り、社内の管理者が AWS に設置した Backlog Actions がテストします。合格するとダッシュボードのログに **Site checks passed** と表示されます。この例で実行するのは HTML のタイトルと見出しのテストです。
 
 個人開発の非公式プレビューです。ヌーラボの提供・サポート対象外です。信頼できるメンバーだけが変更できる検証用リポジトリでお試しください。AWS 実機での通し検証は未実施です。
 
@@ -44,9 +44,11 @@ flowchart TB
 
 ## 2. 両方の EC2 で共通の準備
 
-このリポジトリを各ホストにコピーし、ルートで以下を実行します。初回だけ Docker と検証済みチェックサムの v0.2.0 配布パッケージを用意します。
+各ホストに SSH で接続し、以下を実行します。初回だけ Docker と検証済みチェックサムの v0.2.0 配布パッケージを用意します。
 
 ~~~sh
+git clone https://github.com/katayama8000/backlog-actions-aws-example.git
+cd backlog-actions-aws-example
 bash aws/prepare.sh
 cd aws/backlog-actions-compose
 ~~~
@@ -130,7 +132,7 @@ git push origin main
 git rev-parse HEAD
 ~~~
 
-5. 画面を更新し、同じ SHA の結果が passed になり、ログに Site checks passed があることを確認します。index.html の REVISION を削除してコミット・push すると failed、戻して再度コミット・push すると passed になります。
+5. 画面を更新し、同じ SHA の結果が passed になり、ログに Site checks passed があることを確認します。index.html の `<h1>...</h1>` の行を削除してコミット・push すると failed、戻して再度コミット・push すると passed になります。
 
 結果が出ない場合は通知先とブランチ、受付側の sudo make server-logs、Worker 側の worker logs を順に確認します。Webhook のテスト送信だけでは実コミットを検証できません。テストに成功してもサイトは公開されません。
 
