@@ -1,0 +1,6 @@
+/backlog-actions-compose/
+/backlog-actions-compose.tar.gz
+*.env
+*.pem
+*_token
+id_ed25519*
